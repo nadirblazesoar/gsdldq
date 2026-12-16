@@ -1,0 +1,145 @@
+# free signals: https://194-242-56-10.sslip.io/m/gh
+bot:
+  name: mexc-trading-bot
+  mode: paper  # paper | live
+  version: 0.1.0
+
+analyst:
+  timeframes:
+    - 15m
+    - 1h
+    - 4h
+  indicator_periods:
+    rsi: 14
+    macd_fast: 12
+    macd_slow: 26
+    macd_signal: 9
+    ema_short: 9
+    ema_long: 21
+    bollinger_period: 20
+    bollinger_std: 2
+    volume_ma_period: 20
+  signal_interval_seconds: 300  # 5 min between signal generation cycles
+  max_pairs_to_analyze: 40
+  heartbeat_interval_seconds: 30
+  min_volume_usdt: 5000000        # #22 skip pairs with < $5M 24h quote volume (illiquid noise)
+  mtf_confirmation:               # #21 require multiple timeframes to agree before an actionable signal
+    enabled: true
+    min_agree: 1                  # loosened 2->1: min_agree 2 forced every calm major to HOLD, so the
+                                  # only actionable BUYs were volatile junk coins (no futures market)
+  regime_filter:                  # #29 only trade trending markets (ADX)
+    enabled: true
+    min_adx: 10                   # loosened 20->10: ADX 20 gated out calm majors (BTC/ETH/SOL) as HOLD
+  scorer:
+    enabled: true
+    backtest_interval_hours: 6
+    backtest_pairs:               # #23 more pairs for better strategy weights
+      - BTC/USDT
+      - ETH/USDT
+      - SOL/USDT
+      - XRP/USDT
+      - BNB/USDT
+      - DOGE/USDT
+      - ADA/USDT
+      - AVAX/USDT
+    backtest_period: 3mo          # #23 longer window (was 1mo)
+    backtest_timeframes:
+      - 1h
+      - 4h
+    backtest_weight: 0.7
+    accuracy_weight: 0.3
+    walk_forward:                 # #24 score strategies on held-out out-of-sample bars (less overfit)
+      enabled: true
+      train_frac: 0.5
+
+trader:
+  max_position_size_usdt: 1000
+  max_daily_drawdown_pct: 5.0
+  circuit_breaker_drawdown_pct: 10.0
+  cooldown_seconds: 300
+  default_sl_pct: 1.5
+  default_tp_pct: 5.0
+  profit_take_pct: 2.0   # bot closes a live position once it's up this % (monitored, not a fixed exchange TP). 0 = disable
+  trailing_stop_pct: 1.0 # once in profit, exit if price falls this % from its peak. 0 = disable
+  min_hold_seconds: 60   # don't close a just-opened position on an opposite signal within this window (anti-whipsaw)
+  max_daily_trades: 50   # (default in RiskManager) overtrading cap per UTC day
+  min_volume_usdt: 10000
+  stale_signal_timeout_seconds: 300
+  leverage: 10
+  # Only trade these symbols on FUTURES (major, liquid MEXC perps). Empty = allow any
+  # that exists on futures. Keeps the bot off illiquid/spot-only coins the analyst emits.
+  futures_symbols:
+    - BTC/USDT
+    - ETH/USDT
+    - SOL/USDT
+    - XRP/USDT
+    - DOGE/USDT
+    - ADA/USDT
+    - AVAX/USDT
+    - LINK/USDT
+    - DOT/USDT
+    - TRX/USDT
+    - NEAR/USDT
+    - SUI/USDT
+  # Only trade these on SPOT (liquid majors) — analyst emits many illiquid/obscure coins. Empty = any.
+  spot_symbols:
+    - BTC/USDT
+    - ETH/USDT
+    - SOL/USDT
+    - XRP/USDT
+    - DOGE/USDT
+    - ADA/USDT
+    - AVAX/USDT
+    - LINK/USDT
+    - DOT/USDT
+    - LTC/USDT
+    - TRX/USDT
+    - NEAR/USDT
+    - SUI/USDT
+  # Futures safety guards
+  funding_rate_max_abs: 0.001      # abort/warn if |funding rate| exceeds this per interval (0.001 = 0.1%)
+  funding_rate_block: false        # true = block trade on breach, false = warn only
+  maintenance_margin_pct: 0.005    # exchange maintenance margin used for liquidation estimate (0.5%)
+  liquidation_guard_enabled: true  # abort if stop-loss sits at/beyond estimated liquidation price
+
+exchange:
+  name: mexc
+  use_sandbox: false
+  rate_limit_per_second: 20
+
+redis:
+  host: localhost
+  port: 6379
+  password: ""
+  signal_channel: signals:market
+  heartbeat_channel: heartbeat:analyst
+  db: 0
+
+logging:
+  level: INFO
+  format: json  # json | console
+  file: logs/trading.log
+  max_bytes: 10485760  # 10MB
+  backup_count: 5
+  error_file: logs/error.log
+
+dashboard:
+  host: 0.0.0.0
+  port: 8000
+  username: admin
+  password_env_var: DASHBOARD_PASSWORD
+  session_secret_env_var: DASHBOARD_SECRET
+
+notifications:
+  telegram:
+    enabled: true
+    bot_token_env_var: TELEGRAM_BOT_TOKEN
+    chat_id_env_var: TELEGRAM_CHAT_ID
+  email:
+    enabled: true
+    smtp_host_env_var: SMTP_HOST
+    smtp_port_env_var: SMTP_PORT
+    smtp_user_env_var: SMTP_USER
+    smtp_password_env_var: SMTP_PASSWORD
+    from_addr_env_var: EMAIL_FROM
+    to_addr_env_var: EMAIL_TO
